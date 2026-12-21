@@ -21,6 +21,7 @@
         <module>ebank-service</module>
         <module>gateway-service</module>
         <module>ebank-chatbot</module>
+        <module>credit-service</module>
     </modules>
     <url/>
     <licenses>

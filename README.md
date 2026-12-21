@@ -109,6 +109,42 @@ Single entry point for all client requests. Routes are **dynamically resolved vi
 
 ---
 
+### 5. 💳 `credit-service` — Credit Request Management (port **8059**)
+Manages client credit requests and advisor decisions (`EN_ATTENTE`, `ACCEPTEE`, `REFUSEE`), secured with **Keycloak OAuth2/JWT** (`ROLE_CLIENT`, `ROLE_CONSEILLER`).
+
+| Config | Value |
+|--------|-------|
+| Port | `8059` |
+| Database | H2 in-memory (`credit-db`) |
+| Swagger UI | `http://localhost:8059/swagger-ui.html` |
+| H2 Console | `http://localhost:8059/h2-console` |
+| Keycloak Issuer | `http://localhost:8080/realms/ebank-realm` |
+
+---
+
+### 6. 🤖 `ebank-chatbot` — AI Assistant with Ollama & MCP (port **8058**)
+Conversational banking assistant powered by **Spring AI**, **Ollama** (`llama3.2`), and **MCP Client** (`streamable-http`), querying `customer-service` and `ebank-service` tools through the API Gateway.
+
+| Config | Value |
+|--------|-------|
+| Port | `8058` |
+| Endpoint | `GET /chat?query=...&conversationId=...` |
+| LLM | Ollama (`http://localhost:11434`, model `llama3.2`) |
+| MCP Endpoints | `http://localhost:8888/customer-service/mcp`, `http://localhost:8888/ebank-service/mcp` |
+
+---
+
+### 7. 🖥️ `ebank-angular` — Angular Frontend (port **4200**)
+Frontend secured with **Keycloak OIDC** (`keycloak-angular`, realm `ebank-realm`, client `ebank-angular`), calling the API Gateway on `http://localhost:8888`.
+
+| Page | Role | Description |
+|------|------|-------------|
+| `/mes-demandes` | `CLIENT` | Submit a credit request with confirmation and view own requests |
+| `/conseiller` | `CONSEILLER` | View all credit requests and accept/refuse with a mandatory reason |
+| `/dashboard` | `CONSEILLER` | Advisor KPIs (pending, accepted, refused, average decision delay, period filter) |
+
+---
+
 ## 💻 Tech Stack
 
 | Technology | Usage |
@@ -166,10 +202,29 @@ cd ebank-service
 ./mvnw spring-boot:run
 ```
 
-**Step 4 — Start Gateway Service**
+**Step 4 — Start Credit Service** *(requires Keycloak on port 8080 for JWT validation)*
+```bash
+cd credit-service
+./mvnw spring-boot:run
+```
+
+**Step 5 — Start Gateway Service**
 ```bash
 cd gateway-service
 ./mvnw spring-boot:run
+```
+
+**Step 6 — Start Chatbot Service** *(requires Ollama running with `llama3.2`)*
+```bash
+cd ebank-chatbot
+./mvnw spring-boot:run
+```
+
+**Step 7 — Start Angular Frontend** *(requires Keycloak on port 8080)*
+```bash
+cd ebank-angular
+npm install
+npm start
 ```
 
 ---
@@ -191,6 +246,15 @@ cd gateway-service
 | `GET` | `/ebank-service/accounts` | Get all bank accounts |
 | `GET` | `/ebank-service/accounts/{id}` | Get account by ID (with customer info) |
 | `POST` | `/ebank-service/accounts` | Create a new bank account |
+
+#### Credit Service (OAuth2/JWT required)
+| Method | URL | Role | Description |
+|--------|-----|------|-------------|
+| `POST` | `/credit-service/credits` | `CLIENT` | Create a new credit request |
+| `GET` | `/credit-service/credits/mine` | `CLIENT` | Get current client's credit requests |
+| `GET` | `/credit-service/credits` | `CONSEILLER` | Get all credit requests |
+| `GET` | `/credit-service/credits/{reference}` | `CLIENT` / `CONSEILLER` | Get a credit request by reference |
+| `PUT` | `/credit-service/credits/{reference}/decision` | `CONSEILLER` | Accept or refuse a credit request |
 
 ### Direct access (without gateway)
 
@@ -251,6 +315,27 @@ Intelligent-E-Banking-Platform/
 │   └── src/main/java/net/gourram/gatewayservice/
 │       └── GatewayServiceApplication.java      # Dynamic routing via Eureka
 │
+├── credit-service/                             # Credit requests microservice (OAuth2/JWT)
+│   └── src/main/java/net/gourram/creditservice/
+│       ├── controllers/CreditRestController.java
+│       ├── dto/
+│       ├── entities/
+│       ├── repository/CreditRequestRepository.java
+│       ├── security/SecurityConfig.java
+│       └── service/CreditService.java
+│
+├── ebank-chatbot/                              # AI Chatbot microservice (Spring AI + Ollama + MCP)
+│   └── src/main/java/net/gourram/ebankchatbot/
+│       ├── agents/EbankAgent.java
+│       └── controllers/ChatController.java
+│
+├── ebank-angular/                              # Angular frontend (Keycloak OIDC)
+│   └── src/app/
+│       ├── guards/auth.guard.ts
+│       ├── models/credit.model.ts
+│       ├── pages/{home,mes-demandes,conseiller,dashboard}/
+│       └── services/credit.service.ts
+│
 └── src/                                        # Root module
     └── main/java/net/gourram/ebankapp/
         └── EbankAppApplication.java
@@ -268,6 +353,10 @@ Intelligent-E-Banking-Platform/
 | Customer H2 Console | http://localhost:8056/h2-console |
 | Ebank Swagger UI | http://localhost:8057/swagger-ui.html |
 | Ebank H2 Console | http://localhost:8057/h2-console |
+| Credit Swagger UI | http://localhost:8059/swagger-ui.html |
+| Credit H2 Console | http://localhost:8059/h2-console |
+| Chatbot Service | http://localhost:8058/chat |
+| Angular Frontend | http://localhost:4200 |
 
 ---
 
