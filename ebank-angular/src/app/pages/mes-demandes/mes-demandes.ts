@@ -1,7 +1,11 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { CreditService } from '../../services/credit.service';
-import { CreditRequest } from '../../models/credit.model';
+import {
+  CreditRequest,
+  TelegramLinkCodeResponse,
+  TelegramLinkStatusResponse
+} from '../../models/credit.model';
 
 @Component({
   selector: 'app-mes-demandes',
@@ -20,14 +24,56 @@ export class MesDemandes implements OnInit {
   error = signal<string | null>(null);
   demandes = signal<CreditRequest[]>([]);
 
+  telegramStatus = signal<TelegramLinkStatusResponse | null>(null);
+  telegramCode = signal<TelegramLinkCodeResponse | null>(null);
+  telegramBusy = signal(false);
+
   ngOnInit() {
     this.load();
+    this.loadTelegramStatus();
   }
 
   load() {
     this.creditService.mine().subscribe({
       next: list => this.demandes.set(list),
       error: err => this.error.set(this.message(err))
+    });
+  }
+
+  loadTelegramStatus() {
+    this.creditService.telegramStatus().subscribe({
+      next: status => this.telegramStatus.set(status),
+      error: () => {}
+    });
+  }
+
+  generateTelegramCode() {
+    this.telegramBusy.set(true);
+    this.error.set(null);
+    this.creditService.generateTelegramCode().subscribe({
+      next: code => {
+        this.telegramCode.set(code);
+        this.telegramBusy.set(false);
+      },
+      error: err => {
+        this.error.set(this.message(err));
+        this.telegramBusy.set(false);
+      }
+    });
+  }
+
+  unlinkTelegram() {
+    this.telegramBusy.set(true);
+    this.creditService.unlinkTelegram().subscribe({
+      next: () => {
+        this.telegramCode.set(null);
+        this.telegramStatus.set({ linked: false, telegramChatId: null, linkedAt: null });
+        this.telegramBusy.set(false);
+      },
+      error: err => {
+        this.error.set(this.message(err));
+        this.telegramBusy.set(false);
+      }
     });
   }
 

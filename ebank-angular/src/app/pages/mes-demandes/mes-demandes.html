@@ -33,6 +33,40 @@
   </div>
 }
 
+<div class="card mb-4 border-info">
+  <div class="card-body">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h5 class="card-title mb-1">Associer mon compte Telegram</h5>
+        @if (telegramStatus()?.linked) {
+          <span class="badge bg-success">Associé</span>
+          <span class="ms-2 text-muted">Chat ID : {{ telegramStatus()?.telegramChatId }}</span>
+        } @else {
+          <span class="badge bg-secondary">Non associé</span>
+          <span class="ms-2 text-muted">Générez un code puis envoyez <code>/link &lt;CODE&gt;</code> au bot Telegram.</span>
+        }
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-outline-primary btn-sm" (click)="generateTelegramCode()" [disabled]="telegramBusy()">
+          Générer un code d'association
+        </button>
+        @if (telegramStatus()?.linked) {
+          <button class="btn btn-outline-danger btn-sm" (click)="unlinkTelegram()" [disabled]="telegramBusy()">
+            Dissocier
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (telegramCode()) {
+      <div class="alert alert-info mt-3 mb-0">
+        Envoyez sur Telegram : <code>/link {{ telegramCode()!.code }}</code>
+        <span class="ms-2 text-muted">(expire à {{ telegramCode()!.expiresAt | date: 'HH:mm:ss' }})</span>
+      </div>
+    }
+  </div>
+</div>
+
 <h2>Mes demandes</h2>
 <table class="table table-striped">
   <thead>

@@ -1,4 +1,4 @@
-<h2>Tableau de bord</h2>
+<h2>Tableau de bord — Demandes de crédit</h2>
 
 <div class="row g-3 mb-4 align-items-end">
   <div class="col-md-3">
@@ -37,7 +37,107 @@
   </div>
 </div>
 
-<p class="mt-4 text-muted">
+<p class="mt-3 text-muted">
   {{ filtered().length }} demande(s) : {{ parAngular() }} par Angular, {{ parTelegram() }} par Telegram.
-  Actualisation automatique toutes les 10 secondes.
 </p>
+
+<hr class="my-4">
+
+<h2>Analyse temps réel des opérations bancaires (Kafka Streams)</h2>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="card border-primary"><div class="card-body">
+      <div class="text-muted">Total opérations</div>
+      <div class="fs-2 fw-bold text-primary">{{ analytics().totalOperations }}</div>
+    </div></div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-success"><div class="card-body">
+      <div class="text-muted">Crédits cumulés</div>
+      <div class="fs-2 fw-bold text-success">{{ analytics().totalCredit | number: '1.0-2' }} DH</div>
+    </div></div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-danger"><div class="card-body">
+      <div class="text-muted">Débits cumulés</div>
+      <div class="fs-2 fw-bold text-danger">{{ analytics().totalDebit | number: '1.0-2' }} DH</div>
+    </div></div>
+  </div>
+  <div class="col-md-3">
+    <div class="card border-info"><div class="card-body">
+      <div class="text-muted">Comptes actifs</div>
+      <div class="fs-2 fw-bold text-info">{{ analytics().activeAccounts }}</div>
+    </div></div>
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-body">
+    <h5 class="card-title">Enregistrer une opération bancaire (publiée sur Kafka)</h5>
+    @if (opMessage()) {
+      <div class="alert alert-success py-2">{{ opMessage() }}</div>
+    }
+    @if (opError()) {
+      <div class="alert alert-danger py-2">{{ opError() }}</div>
+    }
+    <form class="row g-2 align-items-end" (ngSubmit)="submitOperation()">
+      <div class="col-md-4">
+        <label class="form-label" for="opAccount">Compte</label>
+        <select id="opAccount" class="form-select" name="opAccountId" [(ngModel)]="opAccountId">
+          @for (acc of accounts(); track acc.id) {
+            <option [value]="acc.id">{{ acc.id | slice:0:8 }}... ({{ acc.type }} - {{ acc.balance | number:'1.0-2' }} DH)</option>
+          }
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label" for="opType">Type</label>
+        <select id="opType" class="form-select" name="opType" [(ngModel)]="opType">
+          <option value="CREDIT">CREDIT</option>
+          <option value="DEBIT">DEBIT</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label" for="opAmount">Montant (DH)</label>
+        <input id="opAmount" type="number" class="form-control" name="opAmount" [(ngModel)]="opAmount" min="1" required>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label" for="opDesc">Libellé</label>
+        <input id="opDesc" type="text" class="form-control" name="opDescription" [(ngModel)]="opDescription" placeholder="Virement...">
+      </div>
+      <div class="col-md-2">
+        <button type="submit" class="btn btn-primary w-100">Valider</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<h5>Statistiques par compte et par période (fenêtre de 5 minutes)</h5>
+<table class="table table-striped">
+  <thead>
+  <tr>
+    <th>Compte</th>
+    <th>Période</th>
+    <th>Nb opérations</th>
+    <th>Crédits</th>
+    <th>Débits</th>
+    <th>Variation nette</th>
+  </tr>
+  </thead>
+  <tbody>
+    @for (p of analytics().periods; track p.accountId + '-' + p.windowStart) {
+      <tr>
+        <td><code>{{ p.accountId }}</code></td>
+        <td>{{ p.windowStart | date: 'dd/MM HH:mm' }} → {{ p.windowEnd | date: 'HH:mm' }}</td>
+        <td>{{ p.operationCount }} ({{ p.creditCount }}C / {{ p.debitCount }}D)</td>
+        <td class="text-success">+{{ p.totalCredit | number: '1.0-2' }} DH</td>
+        <td class="text-danger">-{{ p.totalDebit | number: '1.0-2' }} DH</td>
+        <td class="fw-bold">{{ p.netAmount | number: '1.0-2' }} DH</td>
+      </tr>
+    } @empty {
+      <tr><td colspan="6">Aucune opération traitée par Kafka Streams pour le moment.</td></tr>
+    }
+  </tbody>
+</table>
+
+<p class="text-muted small">Actualisation automatique toutes les 3 secondes.</p>

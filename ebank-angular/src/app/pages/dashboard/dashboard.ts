@@ -1,6 +1,9 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { CreditService } from '../../services/credit.service';
+import { AnalyticsService } from '../../services/analytics.service';
 import { CreditRequest } from '../../models/credit.model';
+import { AnalyticsSummaryResponse, BankAccount } from '../../models/analytics.model';
 
 @Component({
   selector: 'app-dashboard',
@@ -9,11 +12,28 @@ import { CreditRequest } from '../../models/credit.model';
 })
 export class Dashboard implements OnInit, OnDestroy {
   private creditService = inject(CreditService);
+  private analyticsService = inject(AnalyticsService);
   private timer?: ReturnType<typeof setInterval>;
 
   demandes = signal<CreditRequest[]>([]);
   from = signal('');
   to = signal('');
+
+  analytics = signal<AnalyticsSummaryResponse>({
+    totalOperations: 0,
+    totalDebit: 0,
+    totalCredit: 0,
+    activeAccounts: 0,
+    periods: []
+  });
+  accounts = signal<BankAccount[]>([]);
+
+  opAccountId = '';
+  opType: 'CREDIT' | 'DEBIT' = 'CREDIT';
+  opAmount: number | null = null;
+  opDescription = '';
+  opMessage = signal<string | null>(null);
+  opError = signal<string | null>(null);
 
   filtered = computed(() => {
     const from = this.from() ? new Date(this.from() + 'T00:00:00') : null;
@@ -42,7 +62,8 @@ export class Dashboard implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.load();
-    this.timer = setInterval(() => this.load(), 10000);
+    this.loadAccounts();
+    this.timer = setInterval(() => this.load(), 3000);
   }
 
   ngOnDestroy() {
@@ -50,7 +71,49 @@ export class Dashboard implements OnInit, OnDestroy {
   }
 
   load() {
-    this.creditService.all().subscribe(list => this.demandes.set(list));
+    this.creditService.all().subscribe({
+      next: list => this.demandes.set(list),
+      error: () => {}
+    });
+    this.analyticsService.getOperationsSummary().subscribe({
+      next: summary => this.analytics.set(summary),
+      error: () => {}
+    });
+  }
+
+  loadAccounts() {
+    this.analyticsService.getAccounts().subscribe({
+      next: list => {
+        this.accounts.set(list);
+        if (!this.opAccountId && list.length > 0) {
+          this.opAccountId = list[0].id;
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  submitOperation() {
+    this.opMessage.set(null);
+    this.opError.set(null);
+    if (!this.opAccountId || !this.opAmount || this.opAmount <= 0) {
+      this.opError.set('Sélectionnez un compte et saisissez un montant positif.');
+      return;
+    }
+    this.analyticsService
+      .recordOperation(this.opAccountId, this.opType, this.opAmount, this.opDescription || this.opType)
+      .subscribe({
+        next: op => {
+          this.opMessage.set(`Opération ${op.id} (${op.type} ${op.amount} DH) publiée sur Kafka.`);
+          this.opAmount = null;
+          this.opDescription = '';
+          this.loadAccounts();
+          setTimeout(() => this.load(), 700);
+        },
+        error: (err: HttpErrorResponse) => {
+          this.opError.set(err.error?.message ?? `Erreur ${err.status}`);
+        }
+      });
   }
 
   private duree(ms: number): string {
